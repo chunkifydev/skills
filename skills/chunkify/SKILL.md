@@ -1,6 +1,6 @@
 ---
 name: chunkify
-description: Integrate Chunkify video uploads, streaming, and playback analytics into an application, migrate Jobs API code to Transcodings, Thumbnails, and Assets, or manage Chunkify resources and query video performance through OAuth MCP. Supports managed and self-hosted analytics.
+description: Integrate Chunkify video uploads, streaming, and playback analytics into an application, including a video upload field for any form, migrate Jobs API code to Transcodings, Thumbnails, and Assets, or manage Chunkify resources and query video performance through OAuth MCP. Supports managed and self-hosted analytics.
 ---
 
 # Build and manage video with Chunkify
@@ -13,7 +13,7 @@ Classify the request before editing:
 
 - **Playback for an existing Asset:** connect an Asset already known to the application to its playback UI and durable delivery fields.
 - **Video on a site the user doesn't build:** for WordPress, Webflow, Squarespace, Ghost, or another website builder, give the user an iframe embed instead of a player integration. Follow [Embeds](#embeds).
-- **Browser upload and playback:** create an Upload session on the application server, use the browser uploader, process webhooks, and show playback when ready.
+- **Users add videos:** let people upload a video in the application or website. Choose the path in [Choose the integration path](#choose-the-integration-path) before building.
 - **Server ingestion:** ingest a hosted or server-side input through the official SDK, then persist and play the resulting Asset.
 - **Playback analytics:** monitor Chunkify Player, hls.js, Shaka Player, Video.js 10, or a native video element. Use the analytics package's adapters to send events to managed or self-hosted Chunkify Analytics, Datadog RUM, PostHog, OTLP/HTTP logs, or a custom HTTP endpoint; custom `send(event)` destinations are also supported. Both Chunkify Analytics hosting options support reports in the Chunkify dashboard, HTTP API reads, and MCP. Collection through the Chunkify adapter uses a public analytics key. Other destinations use their own adapter configuration. Playback analytics does not require a Chunkify Project token or a new VOD flow.
 - **Resource management or reports:** use the connected MCP tools for the requested Project resources, analytics connections, tokens, or performance report. Discover authorized Projects and resolve the exact target. These requests do not require changes to application code or a new upload flow.
@@ -23,6 +23,31 @@ Classify the request before editing:
 Add upload, library, and detail pages only when the request and application structure call for them. Keep existing videos usable during a replacement unless the user asks to migrate them.
 
 For a new app, use the user's chosen stack and build only the routes, persisted video state, and playback UI the requested flow needs. Choose unspecified framework and data-layer details to fit that flow. Keep app-specific upload and video access behind an explicit authorization boundary; do not add a generic authentication system as part of Chunkify setup.
+
+## Choose the integration path
+
+When users add videos, decide how the video will play first, because that decides whether the application needs a webhook. Then choose how the video gets in.
+
+**How it plays.** Ask the user whether they want their own player in the page or whether the Chunkify embed is fine, unless the request or existing code already answers it. Without a preference, use the embed: it needs the least code, and switching to a player later needs no new upload.
+
+| Playback | The application stores | Webhook |
+| --- | --- | --- |
+| Embed, `https://chunkify.dev/embed/ASSET_ID` | Only the Asset ID | Not needed: the embed shows a processing screen, then the player. It needs `public_playback` and a CDN; see [Embeds](#embeds). |
+| Its own player: Chunkify Player, hls.js, Video.js, or a native `video` element | The Asset ID and playback, poster, and timeline-preview URLs | Needed: the URLs exist only once the video can play, usually after the form was sent. See [Webhooks and application state](#webhooks-and-application-state). |
+
+**How it gets in.**
+
+- **Video field:** the default when users add a video in a form, whatever the player. A form element uploads through an upload link and submits the Asset ID with the form's other values, with no upload code on the server. Follow [the video field](references/video-field.md).
+- **Uploader:** use `@chunkify/uploader` with Upload sessions created on the application's server when uploads must be authorized per signed-in user, carry application metadata, or fit a custom upload interface. An upload link is open to anyone who can reach the form, within its limits; it does not authorize individual users.
+- **Server ingestion:** for videos already at a URL or in storage; see the server ingestion scope above.
+
+This gives three common recipes:
+
+1. **Video field and embed:** store the Asset ID and render the embed. No webhook and no processing state.
+2. **Video field and the application's player:** on submit, read the Asset once to check its `upload_link_id` and save playback URLs that already exist; a webhook fills in the rest. Show a processing state until playback is ready.
+3. **Uploader and the application's player:** the full flow in [Server and browser](#server-and-browser) and [Webhooks and application state](#webhooks-and-application-state).
+
+Do not fetch the Asset from Chunkify on each page view instead of a webhook: it calls the API for every viewer until the video is ready. Use it only when the application cannot receive webhooks, and cache the saved URLs.
 
 ## Inspect before proposing changes
 
@@ -39,13 +64,15 @@ Do routine local setup and read-only checks when safe. Before changing shared re
 
 ### Server and browser
 
-- For browser upload flows, create Upload sessions on the application's server with the official SDK. Enable automatic Asset creation and include the application's record ID in Upload metadata. Create that local record before completion can emit a webhook. Return only the session fields required by `@chunkify/uploader`; never return the Project token or storage credentials.
-- For browser uploads, use `@chunkify/uploader` for file selection, signed PUT, progress, retries, and completion. Keep the browser integration inside the application's existing client patterns. Do not reproduce the transfer or completion flow in application code.
+- For a video field, create the upload link through MCP and add the pinned element to the form. Follow [the video field](references/video-field.md); the application's server only reads the submitted Asset ID.
+- For uploader flows, create Upload sessions on the application's server with the official SDK. Enable automatic Asset creation and include the application's record ID in Upload metadata. Create that local record before completion can emit a webhook. Return only the session fields required by `@chunkify/uploader`; never return the Project token or storage credentials.
+- For uploader flows, use `@chunkify/uploader` for file selection, signed PUT, progress, retries, and completion. Keep the browser integration inside the application's existing client patterns. Do not reproduce the transfer or completion flow in application code.
 - For server ingestion, follow the current documented SDK flow for the input type. Keep server credentials and supported API operations in the server SDK. Do not call the CLI from generated application code or replace a supported SDK operation with raw HTTP.
 - Reuse clear authentication and authorization hooks around application endpoints. If ownership rules are ambiguous, leave an explicit authorization boundary and tell the user. Do not build an authentication system as part of this integration.
 
 ### Webhooks and application state
 
+- Add a webhook only when the application stores playback URLs for its own player, or must react to processing, such as notifying someone or moderating. A video field played through the embed needs none.
 - For flows that track asynchronous processing, add a framework-native webhook handler that reads the raw request body and verifies and parses it with the official SDK. Use the event names and payload shapes in [the Asset flow](references/asset-flow.md). Cover upload failure, Asset creation, playback readiness, completion, and processing failure as relevant to the flow.
 - When testing a local webhook route, run `npx -y @chunkify/cli@latest listen` to forward Chunkify events to it. Check `listen --help` for `--forward-to`, `--events`, and webhook-secret options. The command creates a temporary Project webhook and removes it on exit. It forwards every event by default; pass `--events` to limit it to the flow's events, and verify that they reach the handler before counting the local test as complete.
 - For webhook-driven flows, correlate events through metadata and stored Upload and Asset IDs. Browser completion and webhook delivery can arrive in either order. Make duplicate and out-of-order delivery harmless with a durable event ID or equivalent idempotency rule and state transitions that cannot regress a terminal result. Return promptly; use the application's background work pattern for slow work. Record actionable failures without logging secrets or signed URLs.
@@ -196,7 +223,7 @@ For browser uploads to customer storage or browser playback from its CDN, read [
 
 ## Verify and report
 
-Run focused tests for the changed code. For a flow that includes uploading, guide the user through one real upload and verify the session, transfer completion, webhook signature, duplicate delivery, local record, and playback. For VOD playback, check that the player loads HLS, poster, and timeline previews without browser calls to the Chunkify API, including after reloads during processing and terminal failures. For customer storage, check CORS and Range requests from the real origin.
+Run focused tests for the changed code. For a video field, upload one real video through the form from an allowed origin and check that the form receives the Asset ID, the server check accepts it, and playback works through the chosen path; with the application's own player, check that the webhook saves the playback URLs. For an uploader flow, guide the user through one real upload and verify the session, transfer completion, webhook signature, duplicate delivery, local record, and playback. For VOD playback, check that the player loads HLS, poster, and timeline previews without browser calls to the Chunkify API, including after reloads during processing and terminal failures. For customer storage, check CORS and Range requests from the real origin.
 
 For player analytics setup, verify one view reaches the selected destination with the expected video ID, event types, and cumulative metrics. Check source changes and teardown without duplicate sessions. For Chunkify Analytics, verify the application's player uses the selected project's public key and server base URL. Check browser ingestion from the actual origin, including preflight for `Content-Type` and `X-Chunkify-Ingest-Key`, and confirm reports appear in the Chunkify dashboard when connected. Verify OAuth MCP reports through the selected saved connection. For direct analytics API or MCP access, use a read-only key and check that it receives 403 from `GET /v1/project/keys`. Confirm no private key enters client code. For a custom connection, verify reports work with the read-only key alone; if the public key is also saved on that connection, verify dashboard-player events reach the same analytics project.
 

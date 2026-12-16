@@ -219,6 +219,8 @@ Follow [MCP setup and workflows](references/mcp.md). The default is `https://api
 
 Do not create buckets, CDN distributions, DNS records, certificates, or other cloud infrastructure unless requested. For requested infrastructure work, inspect and extend the application's existing CDK, Terraform, Pulumi, or equivalent configuration.
 
+When the user asks you to connect their storage and CDN to a Project, or to get a Project ready for production, follow [Storage and CDN setup](references/storage-setup.md). If a request needs production playback, embeds, or upload links while the Project still uses Chunkify temporary storage, offer that setup instead of working around it.
+
 For browser uploads to customer storage or browser playback from its CDN, read [the CORS procedure](references/cors.md). Derive the policy from the actual uploader and player requests and the application's origins. Inspect the existing bucket and CDN configuration before proposing a change. Verify upload, playback, poster, and thumbnail requests from the real application origin.
 
 ## Verify and report

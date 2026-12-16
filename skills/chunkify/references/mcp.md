@@ -10,7 +10,7 @@ Discover available tools and read their live descriptions and input schemas. Do 
 
 OAuth snapshots selected Projects and separately approved token teams. Calls check current membership. New Projects are not automatically included in Project tool access; reconnect to change the selection. Global admin read access is separate and does not expand Project or token permissions. Customer integration setup needs no global admin grant.
 
-Reuse configured storage and CDN defaults. Inspect existing resources before creating replacements. Writes can incur processing charges. After a timeout or uncertain response, inspect the outcome before retrying a write.
+Reuse configured storage and CDN defaults. Inspect existing resources before creating replacements. The storage tools create, update, and delete the Project's storage connections, and `updateProject` changes its default storage; follow [Storage and CDN setup](storage-setup.md) when connecting storage. Writes can incur processing charges. After a timeout or uncertain response, inspect the outcome before retrying a write.
 
 ## Application credentials
 
